@@ -137,12 +137,12 @@ function statusLabel(category: WorkflowStatusCategory, conclusion?: string | nul
   }
 }
 
-function runnerLabel(job: WorkflowJob): string | null {
+// Always returns a line, so a running job with no name is visibly different from a panel without this code.
+function runnerLabel(job: WorkflowJob): string {
   if (job.runnerName) return `Runner: ${job.runnerName}`
   if (job.status === 'completed') return 'Ingen runner tilldelad'
   if (job.status === 'queued') return 'Väntar på runner'
-  if (job.category === 'queued') return 'Ingen runner ännu'
-  return null
+  return 'Ingen runner ännu'
 }
 
 // Jobs are only fetched on expand, so refetch the open run on new data while a job still lacks a runner.
@@ -472,7 +472,6 @@ function JobBreakdown({ run }: { run: WorkflowRun }) {
       <Separator />
       {jobs.map((job) => {
         const highlightSteps = job.steps.filter((s) => s.category === 'failed' || s.category === 'running')
-        const runner = runnerLabel(job)
         return (
           <Stack key={job.id} gap="none">
             <Row justify="between" align="center" gap="xs">
@@ -481,11 +480,9 @@ function JobBreakdown({ run }: { run: WorkflowRun }) {
               </Text>
               <StatusBadge category={job.category} conclusion={job.conclusion} />
             </Row>
-            {runner ? (
-              <Text size="xs" muted truncate>
-                {runner}
-              </Text>
-            ) : null}
+            <Text size="xs" muted truncate>
+              {runnerLabel(job)}
+            </Text>
             {highlightSteps.map((step) => (
               <Text key={`${job.id}-${step.number}`} size="xs" tone={statusTone(step.category)} truncate>
                 {`• Steg ${step.number}: ${step.name}`}
