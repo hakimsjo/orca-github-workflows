@@ -277,6 +277,7 @@ test('panel shows runner names and picks up a newly assigned runner on the next 
   const snapshot = createSampleSnapshot({ includeActiveAndFailed: true })
   const longName = `<b>${'runner-'.repeat(30)}</b>`
   let assigned = false
+  let lateRunner = ''
   let calls = 0
   let jobRequests = 0
   const host = mockHost({
@@ -292,7 +293,8 @@ test('panel shows runner names and picks up a newly assigned runner on the next 
           jobs: [
             sampleJob(1, 'in_progress', longName),
             sampleJob(2, assigned ? 'in_progress' : 'queued', assigned ? 'mac-mini-2' : ''),
-            sampleJob(3, 'completed', '', 'skipped')
+            sampleJob(3, 'completed', '', 'skipped'),
+            sampleJob(4, 'in_progress', lateRunner)
           ]
         }
       }
@@ -305,6 +307,8 @@ test('panel shows runner names and picks up a newly assigned runner on the next 
   assert.ok(view.find({ text: `Runner: ${longName}` }))
   assert.ok(view.find({ text: 'Väntar på runner' }))
   assert.ok(view.find({ text: 'Ingen runner tilldelad' }))
+  // A running job without a name says so instead of dropping the line.
+  assert.ok(view.find({ text: 'Ingen runner ännu' }))
 
   assigned = true
   await view.press({ type: 'IconButton', label: 'Uppdatera' })
@@ -313,9 +317,15 @@ test('panel shows runner names and picks up a newly assigned runner on the next 
   assert.equal(view.find({ text: 'Väntar på runner' }), null)
   assert.equal(jobRequests, 2)
 
-  // Every job has a runner or is done: further updates cost no more job requests.
+  // Job 4 still lacks a name, so the next update asks again.
   await view.press({ type: 'IconButton', label: 'Uppdatera' })
-  assert.equal(jobRequests, 2)
+  assert.equal(jobRequests, 3)
+
+  // Every job has a runner or is done: further updates cost no more job requests.
+  lateRunner = 'mac-mini-3'
+  await view.press({ type: 'IconButton', label: 'Uppdatera' })
+  await view.press({ type: 'IconButton', label: 'Uppdatera' })
+  assert.equal(jobRequests, 4)
 
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
