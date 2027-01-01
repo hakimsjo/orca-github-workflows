@@ -15,7 +15,7 @@ An [Orca](https://orca.stably.ai) sidebar plugin and status bar indicator that m
   - **Repon**: Overview per open repository showing its focused state, open branches in Orca, latest workflow status, and quick link to GitHub Actions.
 - **Status Bar Indicator**: Displays a calm, neutral **`Workflows`** item in Orca's bottom status bar; hover over it for a live breakdown of active, queued, failed, and monitored repositories.
 - **Smart Background Polling**: Polls every **15 seconds** while any workflow is running or queued, and relaxes to your configured interval (default **60 seconds**) when idle.
-- **Inline Job & Step Inspection**: Expand any run (`Visa jobb`) to inspect individual jobs and highlight running or failed steps without leaving Orca.
+- **Inline Job & Step Inspection**: Expand any run (`Visa jobb`) to inspect individual jobs, see which runner each one is on, and highlight running or failed steps without leaving Orca.
 - **Quick Actions**: Re-run failed jobs, cancel in-progress runs, or open any workflow run directly on GitHub.
 
 ## Requirements

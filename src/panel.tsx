@@ -45,6 +45,8 @@ const actionErrorAtom = atom<string | null>(null)
 let lastWorkerId: string | null = null
 let lastSequence = -1
 let refreshSafetyTimer: ReturnType<typeof setTimeout> | null = null
+let lastFetchedAt: number | null = null
+let jobsRefetchInFlight = false
 
 function clearRefreshSafetyTimer(): void {
   if (refreshSafetyTimer) {
@@ -81,7 +83,11 @@ function applySnapshotResponse(res: SnapshotResponse): void {
     lastSequence = seq
   }
   if (res.snapshot !== undefined) {
+    const fetchedAt = res.snapshot?.fetchedAt ?? null
+    const isNewData = lastFetchedAt !== null && fetchedAt !== null && fetchedAt !== lastFetchedAt
+    lastFetchedAt = fetchedAt
     set(snapshotAtom, res.snapshot)
+    if (isNewData) void refetchWaitingJobs()
     if (res.snapshot?.selectedOrgId) {
       set(selectedOrgAtom, res.snapshot.selectedOrgId)
     }
@@ -128,6 +134,38 @@ function statusLabel(category: WorkflowStatusCategory, conclusion?: string | nul
       return 'Avbruten'
     case 'other':
       return 'Okänd'
+  }
+}
+
+function runnerLabel(job: WorkflowJob): string | null {
+  if (job.runnerName) return `Runner: ${job.runnerName}`
+  if (job.status === 'completed') return 'Ingen runner tilldelad'
+  if (job.status === 'queued') return 'Väntar på runner'
+  if (job.category === 'queued') return 'Ingen runner ännu'
+  return null
+}
+
+// Jobs are only fetched on expand, so refetch the open run on new data while a job still lacks a runner.
+async function refetchWaitingJobs(): Promise<void> {
+  const runId = read(expandedRunIdAtom)
+  if (runId === null || jobsRefetchInFlight || read(jobsLoadingRunIdAtom) === runId) return
+  const waiting = read(jobsByRunAtom)[runId]?.some((job) => !job.runnerName && job.status !== 'completed')
+  const run = read(snapshotAtom)?.runs.find((r) => r.id === runId)
+  if (!waiting || !run) return
+
+  jobsRefetchInFlight = true
+  try {
+    const res = await plugin.request(
+      'workflows.jobs',
+      { repoFullName: run.repoFullName, runId },
+      { timeoutMs: 20_000 }
+    )
+    // A failed background refetch keeps the jobs already on screen.
+    if (!res.error) set(jobsByRunAtom, { ...read(jobsByRunAtom), [runId]: res.jobs })
+  } catch {
+    // Same: the next update tries again.
+  } finally {
+    jobsRefetchInFlight = false
   }
 }
 
@@ -250,6 +288,8 @@ function handleFilterByRepo(repoFullName: string): void {
 export function setup(ctx: PanelContext): () => void {
   lastWorkerId = null
   lastSequence = -1
+  lastFetchedAt = null
+  jobsRefetchInFlight = false
   let receivedUpdateEvent = false
 
   ctx.subscriptions.push(
@@ -432,6 +472,7 @@ function JobBreakdown({ run }: { run: WorkflowRun }) {
       <Separator />
       {jobs.map((job) => {
         const highlightSteps = job.steps.filter((s) => s.category === 'failed' || s.category === 'running')
+        const runner = runnerLabel(job)
         return (
           <Stack key={job.id} gap="none">
             <Row justify="between" align="center" gap="xs">
@@ -440,6 +481,11 @@ function JobBreakdown({ run }: { run: WorkflowRun }) {
               </Text>
               <StatusBadge category={job.category} conclusion={job.conclusion} />
             </Row>
+            {runner ? (
+              <Text size="xs" muted truncate>
+                {runner}
+              </Text>
+            ) : null}
             {highlightSteps.map((step) => (
               <Text key={`${job.id}-${step.number}`} size="xs" tone={statusTone(step.category)} truncate>
                 {`• Steg ${step.number}: ${step.name}`}

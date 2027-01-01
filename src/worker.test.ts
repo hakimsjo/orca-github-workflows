@@ -136,6 +136,14 @@ test('normalizeWorkflowJobs extracts job and step status categories', () => {
   assert.equal(jobs.length, 1)
   assert.equal(jobs[0].category, 'failed')
   assert.equal(jobs[0].steps[1].category, 'failed')
+  assert.equal(jobs[0].runnerName, null)
+
+  const runners = normalizeWorkflowJobs([
+    { id: 1, runner_name: 'GitHub Actions 7' },
+    { id: 2, runner_name: '' },
+    { id: 3, runner_name: null }
+  ])
+  assert.deepEqual(runners.map((j) => j.runnerName), ['GitHub Actions 7', null, null])
 })
 
 test('worker serves fresh cached snapshot and updates focusedBranch on workspace.changed', async () => {

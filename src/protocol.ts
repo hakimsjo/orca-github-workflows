@@ -86,6 +86,8 @@ export interface WorkflowJob {
   startedAtMs: number | null
   completedAtMs: number | null
   htmlUrl: string | null
+  /** Null until GitHub has assigned a runner (and for jobs that never got one). */
+  runnerName: string | null
   steps: WorkflowJobStep[]
 }
 
