@@ -1,5 +1,5 @@
 import { assert, mockHost, mount, test } from 'orca/testing'
-import { buildWorkflowSnapshot } from './github'
+import { buildWorkflowSnapshot, normalizeWorkflowJobs } from './github'
 import * as panel from './panel'
 
 function createSampleSnapshot(options?: { includeActiveAndFailed?: boolean }) {
@@ -87,6 +87,7 @@ test('panel separates active and failed runs into separate tabs and expands jobs
             startedAtMs: Date.now() - 20_000,
             completedAtMs: null,
             htmlUrl: null,
+            runnerName: null,
             steps: [
               { number: 1, name: 'Install', status: 'completed', conclusion: 'success', category: 'success' },
               { number: 2, name: 'Vitest', status: 'in_progress', conclusion: null, category: 'running' }
@@ -261,6 +262,60 @@ test('panel switches organization via workflows.selectOrg even with 0 open repos
 
   assert.ok(view.find({ text: 'CI #10' }))
   assert.ok(view.find({ text: '1 repon i systembydesign' }))
+
+  assert.deepEqual(view.errors, [])
+  assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
+function sampleJob(id: number, status: string, runnerName: string | null, conclusion: string | null = null) {
+  const [job] = normalizeWorkflowJobs([{ id, name: `job-${id}`, status, conclusion, runner_name: runnerName }])
+  return job
+}
+
+test('panel shows runner names and picks up a newly assigned runner on the next update', async () => {
+  const snapshot = createSampleSnapshot({ includeActiveAndFailed: true })
+  const longName = `<b>${'runner-'.repeat(30)}</b>`
+  let assigned = false
+  let calls = 0
+  let jobRequests = 0
+  const host = mockHost({
+    requests: {
+      'workflows.get': () => ({ snapshot, refreshing: false }),
+      'workflows.refresh': () => ({
+        snapshot: { ...snapshot, fetchedAt: snapshot.fetchedAt + ++calls },
+        refreshing: false
+      }),
+      'workflows.jobs': () => {
+        jobRequests += 1
+        return {
+          jobs: [
+            sampleJob(1, 'in_progress', longName),
+            sampleJob(2, assigned ? 'in_progress' : 'queued', assigned ? 'mac-mini-2' : ''),
+            sampleJob(3, 'completed', '', 'skipped')
+          ]
+        }
+      }
+    }
+  })
+
+  const view = await mount(panel, { host })
+  await view.press({ type: 'Button', text: 'Visa jobb' })
+
+  assert.ok(view.find({ text: `Runner: ${longName}` }))
+  assert.ok(view.find({ text: 'Väntar på runner' }))
+  assert.ok(view.find({ text: 'Ingen runner tilldelad' }))
+
+  assigned = true
+  await view.press({ type: 'IconButton', label: 'Uppdatera' })
+
+  assert.ok(view.find({ text: 'Runner: mac-mini-2' }))
+  assert.equal(view.find({ text: 'Väntar på runner' }), null)
+  assert.equal(jobRequests, 2)
+
+  // Every job has a runner or is done: further updates cost no more job requests.
+  await view.press({ type: 'IconButton', label: 'Uppdatera' })
+  assert.equal(jobRequests, 2)
 
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])

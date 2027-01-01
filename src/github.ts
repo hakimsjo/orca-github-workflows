@@ -40,6 +40,7 @@ export interface RawWorkflowJob {
   started_at?: string | null
   completed_at?: string | null
   html_url?: string | null
+  runner_name?: string | null
   steps?: RawWorkflowJobStep[] | null
 }
 
@@ -165,6 +166,7 @@ export function normalizeWorkflowJobs(rawJobs: RawWorkflowJob[]): WorkflowJob[] 
       startedAtMs: job.started_at ? parseTimestampMs(job.started_at) || null : null,
       completedAtMs: job.completed_at ? parseTimestampMs(job.completed_at) || null : null,
       htmlUrl: job.html_url ?? null,
+      runnerName: job.runner_name?.trim() || null,
       steps
     }
   })
