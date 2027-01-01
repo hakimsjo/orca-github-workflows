@@ -1,6 +1,7 @@
+/// <reference types="node" />
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { promisify } from 'node:util'
 import type { JsonValue, OrcaWorkerApi } from 'orca/worker'
 import {
@@ -47,19 +48,46 @@ const RATE_LIMIT_BACKOFF_MAX_MS = 8 * 60_000
 const REPO_NAME_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const OWNER_NAME_RE = /^[A-Za-z0-9_.-]+$/
 
-function resolveBinary(envVar: string, candidates: string[]): string {
-  const fromEnv = process.env[envVar]
-  if (fromEnv && existsSync(fromEnv)) return fromEnv
-  for (const candidate of candidates) {
-    if (!candidate.includes('/') || existsSync(candidate)) {
-      return candidate
-    }
+// Apps started from the desktop often get a short PATH, so look in the usual install folders first.
+function binaryCandidates(
+  name: 'gh' | 'git',
+  env: Record<string, string | undefined>,
+  platform: string,
+  home: string
+): string[] {
+  if (platform === 'win32') {
+    const programFiles = env.ProgramFiles || 'C:\\Program Files'
+    const localAppData = env.LOCALAPPDATA || `${home}\\AppData\\Local`
+    const installed =
+      name === 'gh'
+        ? [`${programFiles}\\GitHub CLI\\gh.exe`, `${localAppData}\\Programs\\GitHub CLI\\gh.exe`]
+        : [`${programFiles}\\Git\\cmd\\git.exe`, `${localAppData}\\Programs\\Git\\cmd\\git.exe`]
+    return [
+      ...installed,
+      `${localAppData}\\Microsoft\\WinGet\\Links\\${name}.exe`,
+      `${home}\\scoop\\shims\\${name}.exe`,
+      `${env.ProgramData || 'C:\\ProgramData'}\\chocolatey\\bin\\${name}.exe`
+    ]
   }
-  return candidates[candidates.length - 1]
+  const dirs =
+    platform === 'darwin'
+      ? ['/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin', `${home}/.local/bin`, '/usr/bin']
+      : ['/usr/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin', '/snap/bin', `${home}/.local/bin`]
+  return dirs.map((dir) => `${dir}/${name}`)
 }
 
-const GH_BIN = resolveBinary('GH_PATH', ['/opt/homebrew/bin/gh', '/usr/local/bin/gh', 'gh'])
-const GIT_BIN = resolveBinary('GIT_PATH', ['/opt/homebrew/bin/git', '/usr/bin/git', '/usr/local/bin/git', 'git'])
+/** The first existing install of `name`, else the bare name so that PATH decides. */
+export function resolveBinary(
+  name: 'gh' | 'git',
+  env: Record<string, string | undefined> = process.env,
+  platform: string = process.platform,
+  home: string = homedir(),
+  exists: (path: string) => boolean = existsSync
+): string {
+  const override = env[name === 'gh' ? 'GH_PATH' : 'GIT_PATH']
+  if (override && exists(override)) return override
+  return binaryCandidates(name, env, platform, home).find(exists) ?? name
+}
 
 interface PluginSettings {
   pollIntervalSeconds: number
@@ -136,7 +164,7 @@ async function mapWithConcurrency<T, R>(
   return results
 }
 
-type GhErrorKind = 'missing_gh' | 'unauthenticated' | 'timeout' | 'rate_limited' | 'other'
+type GhErrorKind = 'missing_gh' | 'unauthenticated' | 'timeout' | 'rate_limited' | 'no_access' | 'other'
 
 export class RateLimitError extends Error {
   readonly retryAt: number | null
@@ -181,16 +209,17 @@ export function classifyGhError(err: unknown): { kind: GhErrorKind; message: str
   if (e.code === 'ENOENT') {
     return {
       kind: 'missing_gh',
-      message: 'GitHub CLI (gh) hittades inte på datorn. Installera gh och kör "gh auth login".'
+      message: 'GitHub CLI (gh) was not found. Install it from https://cli.github.com and run "gh auth login".'
     }
   }
   if (e.killed || e.signal === 'SIGKILL' || e.signal === 'SIGTERM' || e.code === 'ETIMEDOUT') {
     return {
       kind: 'timeout',
-      message: 'Tidsgränsen överskreds vid anrop mot GitHub CLI (gh).'
+      message: 'GitHub CLI (gh) timed out. Try again.'
     }
   }
-  const detail = `${e.stderr ?? ''}\n${e.message ?? ''}`.trim()
+  // The message repeats the command, so a repository name such as "authentication" would match. Prefer stderr.
+  const detail = e.stderr?.trim() || e.message || ''
   const lower = detail.toLowerCase()
   if (
     lower.includes('rate limit') ||
@@ -200,7 +229,7 @@ export function classifyGhError(err: unknown): { kind: GhErrorKind; message: str
   ) {
     return {
       kind: 'rate_limited',
-      message: 'GitHub API-kvoten är tillfälligt slut (rate limit).'
+      message: 'GitHub is rate limiting requests.'
     }
   }
   if (
@@ -212,10 +241,17 @@ export function classifyGhError(err: unknown): { kind: GhErrorKind; message: str
   ) {
     return {
       kind: 'unauthenticated',
-      message: 'GitHub CLI (gh) är inte inloggad. Kör "gh auth login" i en terminal.'
+      message: 'GitHub CLI (gh) is not signed in. Run "gh auth login" in a terminal.'
     }
   }
-  const firstLine = (e.stderr?.trim() || e.message || 'Okänt fel från GitHub CLI').split('\n')[0]
+  if (lower.includes('http 403') || lower.includes('http 404')) {
+    return {
+      kind: 'no_access',
+      message:
+        'No access, or not found. Check that your gh account has permission here (and SSO authorization for the organization).'
+    }
+  }
+  const firstLine = (detail || 'Unknown error from GitHub CLI').split('\n')[0]
   return { kind: 'other', message: firstLine }
 }
 
@@ -241,7 +277,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 async function resolveGitHubRepoForPath(repoPath: string): Promise<string | null> {
   if (!repoPath || !existsSync(repoPath)) return null
   try {
-    const { stdout } = await exec(GIT_BIN, ['-C', repoPath, 'remote', '-v'], {
+    const { stdout } = await exec(resolveBinary('git'), ['-C', repoPath, 'remote', '-v'], {
       cwd: tmpdir(),
       timeout: 4_000,
       killSignal: 'SIGKILL',
@@ -259,16 +295,16 @@ async function fetchAvailableOrgs(): Promise<{
   authIssue?: 'missing_gh' | 'unauthenticated'
   authMessage?: string
 }> {
-  const base: WorkflowOrgOption[] = [{ id: 'open', label: 'Öppna repon i Orca', kind: 'open' }]
+  const base: WorkflowOrgOption[] = [{ id: 'open', label: 'Open repositories in Orca', kind: 'open' }]
   try {
     const [userRes, orgsRes] = await Promise.all([
-      exec(GH_BIN, ['api', '-i', 'user'], {
+      exec(resolveBinary('gh'), ['api', '-i', 'user'], {
         cwd: tmpdir(),
         timeout: 8_000,
         killSignal: 'SIGKILL',
         maxBuffer: 512 * 1024
       }),
-      exec(GH_BIN, ['api', '-i', 'user/orgs?per_page=100'], {
+      exec(resolveBinary('gh'), ['api', '-i', 'user/orgs?per_page=100'], {
         cwd: tmpdir(),
         timeout: 8_000,
         killSignal: 'SIGKILL',
@@ -287,13 +323,13 @@ async function fetchAvailableOrgs(): Promise<{
     const personalLogin = typeof user?.login === 'string' && user.login ? user.login : null
 
     if (personalLogin) {
-      base.push({ id: personalLogin, label: `${personalLogin} (Personligt)`, kind: 'personal' })
+      base.push({ id: personalLogin, label: `${personalLogin} (Personal)`, kind: 'personal' })
     }
     if (Array.isArray(orgList)) {
       const sorted = orgList
         .map((o) => o?.login)
         .filter((login): login is string => typeof login === 'string' && login.length > 0)
-        .sort((a, b) => a.localeCompare(b, 'sv'))
+        .sort((a, b) => a.localeCompare(b, 'en'))
       for (const login of sorted) {
         base.push({ id: login, label: `Org: ${login}`, kind: 'organization' })
       }
@@ -328,13 +364,13 @@ async function fetchReposForOwner(
   error?: string
 }> {
   if (!OWNER_NAME_RE.test(owner)) {
-    return { repos: [], error: 'Ogiltig organisation.' }
+    return { repos: [], error: 'Invalid organization.' }
   }
   const endpoint = isPersonal
     ? `user/repos?affiliation=owner&sort=pushed&per_page=${ORG_REPOS_LIMIT}`
     : `orgs/${owner}/repos?sort=pushed&per_page=${ORG_REPOS_LIMIT}`
   try {
-    const { stdout } = await exec(GH_BIN, ['api', '-i', endpoint], {
+    const { stdout } = await exec(resolveBinary('gh'), ['api', '-i', endpoint], {
       cwd: tmpdir(),
       timeout: 10_000,
       killSignal: 'SIGKILL',
@@ -372,7 +408,7 @@ async function fetchRunsForRepo(
 }> {
   try {
     const { stdout } = await exec(
-      GH_BIN,
+      resolveBinary('gh'),
       // -i so that rate-limit headers (retry-after, x-ratelimit-*) are visible on failure
       ['api', '-i', `repos/${repoFullName}/actions/runs?per_page=${runsPerRepo}`],
       {
@@ -418,7 +454,7 @@ async function updateStatusBar(orca: OrcaWorkerApi, snapshot: WorkflowSnapshot |
         text: 'Workflows',
         icon: 'layers',
         tone: 'neutral',
-        tooltip: 'GitHub Workflows — Hämtar status...'
+        tooltip: 'GitHub Workflows — Loading status...'
       })
       return
     }
@@ -429,7 +465,7 @@ async function updateStatusBar(orca: OrcaWorkerApi, snapshot: WorkflowSnapshot |
         text: 'Workflows',
         icon: 'layers',
         tone: 'neutral',
-        tooltip: `GitHub Workflows — ${snapshot.authError ?? 'Logga in med gh auth login för att se workflows'}`
+        tooltip: `GitHub Workflows — ${snapshot.authError ?? 'Run gh auth login to see workflows'}`
       })
       return
     }
@@ -441,13 +477,13 @@ async function updateStatusBar(orca: OrcaWorkerApi, snapshot: WorkflowSnapshot |
     const failingRepos = snapshot.repos.filter((r) => r.failedCount > 0).map((r) => r.projectName)
 
     const lines = [
-      `GitHub Workflows — Pågående: ${running} · Köade: ${queued} · Misslyckade: ${currentFailing} · Repon: ${repos}`
+      `GitHub Workflows — Running: ${running} · Queued: ${queued} · Failed: ${currentFailing} · Repos: ${repos}`
     ]
     if (activeRepos.length > 0) {
-      lines.push(`Aktiva: ${activeRepos.join(', ')}`)
+      lines.push(`Active: ${activeRepos.join(', ')}`)
     }
     if (failingRepos.length > 0) {
-      lines.push(`Misslyckade: ${failingRepos.join(', ')}`)
+      lines.push(`Failing: ${failingRepos.join(', ')}`)
     }
 
     await orca.host.call('statusBar.update', {
@@ -563,8 +599,8 @@ export default function activate(orca: OrcaWorkerApi): void {
   }
 
   function rateLimitMessage(): string {
-    const hhmm = new Date(rateLimitedUntil).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })
-    return `GitHub begränsar anrop, försöker igen kl. ${hhmm}.`
+    const time = new Date(rateLimitedUntil).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+    return `GitHub is rate limiting requests. Retrying at ${time}.`
   }
 
   /** Starts (or extends) the pause after GitHub rate-limited us and returns the message to show. */
@@ -590,6 +626,8 @@ export default function activate(orca: OrcaWorkerApi): void {
       focusedProjectId: null,
       focusedBranch: null,
       selectedOrgId,
+      // Keep the known organizations, so a failed fetch never removes the way back.
+      availableOrgs: cachedOrgs?.orgs,
       authStatus: 'ok',
       authError: null
     })
@@ -788,7 +826,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         const snapshot = await withTimeout(
           collectSnapshot(targetOrgId),
           REFRESH_HARD_TIMEOUT_MS,
-          'Hämtningen av workflows tog för lång tid. Försök igen.'
+          'Fetching workflows took too long. Try again.'
         )
 
         rateLimitStrikes = 0
@@ -896,13 +934,13 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('workflows.jobs', async ({ repoFullName, runId }): Promise<{ jobs: WorkflowJob[]; error?: string | null }> => {
     if (!REPO_NAME_RE.test(repoFullName) || !Number.isInteger(runId) || runId <= 0) {
-      return { jobs: [], error: 'Ogiltigt repo eller runId.' }
+      return { jobs: [], error: 'Invalid repository or run ID.' }
     }
     const paused = pausedError()
     if (paused) return { jobs: [], error: paused }
     try {
       const { stdout } = await exec(
-        GH_BIN,
+        resolveBinary('gh'),
         ['api', '-i', `repos/${repoFullName}/actions/runs/${runId}/jobs?per_page=50`],
         {
           cwd: tmpdir(),
@@ -927,14 +965,14 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('workflows.rerun', async ({ repoFullName, runId, failedOnly }) => {
     if (!REPO_NAME_RE.test(repoFullName) || !Number.isInteger(runId) || runId <= 0) {
-      return { ok: false, error: 'Ogiltigt repo eller runId.' }
+      return { ok: false, error: 'Invalid repository or run ID.' }
     }
     const paused = pausedError()
     if (paused) return { ok: false, error: paused }
     try {
       const args = ['run', 'rerun', String(runId), '--repo', repoFullName]
       if (failedOnly) args.push('--failed')
-      await exec(GH_BIN, args, {
+      await exec(resolveBinary('gh'), args, {
         cwd: tmpdir(),
         timeout: 12_000,
         killSignal: 'SIGKILL'
@@ -951,12 +989,12 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   orca.panels.handle('workflows.cancel', async ({ repoFullName, runId }) => {
     if (!REPO_NAME_RE.test(repoFullName) || !Number.isInteger(runId) || runId <= 0) {
-      return { ok: false, error: 'Ogiltigt repo eller runId.' }
+      return { ok: false, error: 'Invalid repository or run ID.' }
     }
     const paused = pausedError()
     if (paused) return { ok: false, error: paused }
     try {
-      await exec(GH_BIN, ['run', 'cancel', String(runId), '--repo', repoFullName], {
+      await exec(resolveBinary('gh'), ['run', 'cancel', String(runId), '--repo', repoFullName], {
         cwd: tmpdir(),
         timeout: 12_000,
         killSignal: 'SIGKILL'

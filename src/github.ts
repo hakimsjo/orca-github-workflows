@@ -116,7 +116,7 @@ export function normalizeWorkflowRun(
   const updatedAt = raw.updated_at ?? createdAt
   const runStartedAtMs = raw.run_started_at ? parseTimestampMs(raw.run_started_at) || null : null
 
-  const rawTitle = raw.display_title?.trim() || raw.name?.trim() || `Körning #${raw.run_number ?? raw.id}`
+  const rawTitle = raw.display_title?.trim() || raw.name?.trim() || `Run #${raw.run_number ?? raw.id}`
   const displayTitle = rawTitle.length > 140 ? `${rawTitle.slice(0, 137)}...` : rawTitle
 
   return {
@@ -151,7 +151,7 @@ export function normalizeWorkflowJobs(rawJobs: RawWorkflowJob[]): WorkflowJob[] 
     const conclusion = job.conclusion ?? null
     const steps: WorkflowJobStep[] = (job.steps ?? []).map((step, index) => ({
       number: step.number ?? index + 1,
-      name: step.name?.trim() || `Steg ${index + 1}`,
+      name: step.name?.trim() || `Step ${index + 1}`,
       status: step.status ?? 'unknown',
       conclusion: step.conclusion ?? null,
       category: classifyRunStatus(step.status, step.conclusion)
@@ -159,7 +159,7 @@ export function normalizeWorkflowJobs(rawJobs: RawWorkflowJob[]): WorkflowJob[] 
 
     return {
       id: job.id,
-      name: job.name?.trim() || 'Jobb',
+      name: job.name?.trim() || 'Job',
       status,
       conclusion,
       category: classifyRunStatus(status, conclusion),
@@ -258,7 +258,7 @@ export function buildWorkflowSnapshot(params: {
     const bActive = b.runningCount + b.queuedCount
     if (aActive !== bActive) return bActive - aActive
     if (a.failedCount !== b.failedCount) return b.failedCount - a.failedCount
-    return a.projectName.localeCompare(b.projectName, 'sv')
+    return a.projectName.localeCompare(b.projectName, 'en')
   })
 
   const counts = {
@@ -276,7 +276,7 @@ export function buildWorkflowSnapshot(params: {
     focusedProjectId: params.focusedProjectId,
     focusedBranch: params.focusedBranch,
     selectedOrgId: params.selectedOrgId ?? 'open',
-    availableOrgs: params.availableOrgs ?? [{ id: 'open', label: 'Öppna repon i Orca', kind: 'open' }],
+    availableOrgs: params.availableOrgs ?? [{ id: 'open', label: 'Open repositories in Orca', kind: 'open' }],
     authStatus: params.authStatus,
     authError: params.authError,
     fetchedAt: params.fetchedAt ?? Date.now(),
@@ -304,7 +304,7 @@ export function extractAvailableOwners(repos: readonly RepoSummary[]): string[] 
       seen.set(key, owner)
     }
   }
-  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, 'sv'))
+  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, 'en'))
 }
 
 export function filterSnapshotByOwner(snapshot: WorkflowSnapshot, selectedOrg: string): WorkflowSnapshot {

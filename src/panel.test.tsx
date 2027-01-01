@@ -10,9 +10,9 @@ function createSampleSnapshot(options?: { includeActiveAndFailed?: boolean }) {
     repoInputs: [
       {
         projectId: 'proj-1',
-        projectName: 'qvitta',
-        repoFullName: 'systembydesign/qvitta',
-        path: '/repos/qvitta',
+        projectName: 'widget',
+        repoFullName: 'acme/widget',
+        path: '/repos/widget',
         openBranches: ['main', 'feat/workflows'],
         isFocused: true,
         error: null,
@@ -27,7 +27,7 @@ function createSampleSnapshot(options?: { includeActiveAndFailed?: boolean }) {
                 conclusion: null,
                 head_branch: 'feat/workflows',
                 event: 'push',
-                html_url: 'https://github.com/systembydesign/qvitta/actions/runs/1001',
+                html_url: 'https://github.com/acme/widget/actions/runs/1001',
                 created_at: new Date(now - 30_000).toISOString(),
                 updated_at: new Date(now - 5_000).toISOString()
               },
@@ -40,7 +40,7 @@ function createSampleSnapshot(options?: { includeActiveAndFailed?: boolean }) {
                 conclusion: 'failure',
                 head_branch: 'main',
                 event: 'push',
-                html_url: 'https://github.com/systembydesign/qvitta/actions/runs/1000',
+                html_url: 'https://github.com/acme/widget/actions/runs/1000',
                 created_at: new Date(now - 300_000).toISOString(),
                 updated_at: new Date(now - 240_000).toISOString()
               }
@@ -55,7 +55,7 @@ function createSampleSnapshot(options?: { includeActiveAndFailed?: boolean }) {
                 conclusion: 'success',
                 head_branch: 'main',
                 event: 'push',
-                html_url: 'https://github.com/systembydesign/qvitta/actions/runs/1002',
+                html_url: 'https://github.com/acme/widget/actions/runs/1002',
                 created_at: new Date(now - 300_000).toISOString(),
                 updated_at: new Date(now - 240_000).toISOString()
               }
@@ -100,31 +100,31 @@ test('panel separates active and failed runs into separate tabs and expands jobs
 
   const view = await mount(panel, { host })
 
-  // Default tab ("Aktiva") shows only running/queued runs
+  // Default tab ("Active") shows only running/queued runs
   assert.ok(view.find({ text: 'GitHub Workflows' }))
-  assert.ok(view.find({ text: 'Pågående' }))
+  assert.ok(view.find({ text: 'Running' }))
   assert.ok(view.find({ text: 'CI #660' }))
   assert.equal(view.find({ text: 'Deploy #120' }), null)
 
   // Expand jobs for the running run
-  const expandButton = view.find({ type: 'Button', text: 'Visa jobb' })
+  const expandButton = view.find({ type: 'Button', text: 'Show jobs' })
   assert.ok(expandButton)
   await view.press(expandButton)
 
   assert.ok(view.find({ text: 'test-suite' }))
-  assert.ok(view.find({ text: '• Steg 2: Vitest' }))
+  assert.ok(view.find({ text: '• Step 2: Vitest' }))
 
-  // Switch to "Fel" tab -> shows failed run with red dot + Misslyckad
+  // Switch to "Failed" tab -> shows failed run with red dot
   await view.select({ type: 'Tabs' }, 'failed')
   assert.ok(view.find({ text: 'Deploy #120' }))
-  assert.ok(view.find({ text: 'Misslyckad' }))
+  assert.ok(view.find({ text: 'Failed' }))
   assert.ok(view.find({ text: '●' }))
   assert.equal(view.find({ text: 'CI #660' }), null)
 
-  // Switch to "Repon" tab
+  // Switch to "Repos" tab
   await view.select({ type: 'Tabs' }, 'repos')
-  assert.ok(view.find({ text: 'Fokuserat' }))
-  assert.ok(view.find({ text: 'systembydesign/qvitta · Öppna: main, feat/workflows' }))
+  assert.ok(view.find({ text: 'Focused' }))
+  assert.ok(view.find({ text: 'acme/widget · Open: main, feat/workflows' }))
 
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
@@ -140,10 +140,10 @@ test('panel shows empty callouts on active and failed tabs when all workflows su
   })
 
   const view = await mount(panel, { host })
-  assert.ok(view.find({ label: 'Inga aktiva workflows' }))
+  assert.ok(view.find({ label: 'No active workflows' }))
 
   await view.select({ type: 'Tabs' }, 'failed')
-  assert.ok(view.find({ label: 'Inga misslyckade workflows' }))
+  assert.ok(view.find({ label: 'No failed workflows' }))
 
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
@@ -154,15 +154,15 @@ test('panel recovers cleanly when workflows.get fails instead of hanging', async
   const host = mockHost({
     requests: {
       'workflows.get': () => {
-        throw new Error('Tillfälligt anslutningsfel')
+        throw new Error('Temporary connection error')
       }
     }
   })
 
   const view = await mount(panel, { host })
-  assert.ok(view.find({ label: 'Kunde inte hämta alla uppgifter' }))
-  assert.ok(view.find({ text: /Tillfälligt anslutningsfel/ }))
-  assert.ok(view.find({ type: 'Button', text: 'Försök igen' }))
+  assert.ok(view.find({ label: 'Could not fetch everything' }))
+  assert.ok(view.find({ text: /Temporary connection error/ }))
+  assert.ok(view.find({ type: 'Button', text: 'Try again' }))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
   await view.unmount()
@@ -178,10 +178,10 @@ test('panel accepts lower sequence numbers after workerId changes (worker restar
   })
 
   const view = await mount(panel, { host })
-  assert.ok(view.find({ label: 'Inga aktiva workflows' }))
+  assert.ok(view.find({ label: 'No active workflows' }))
 
   // Refresh after worker restarted with sequence=1 (< 20): must not hang or stay refreshing
-  const refreshBtn = view.find({ type: 'IconButton', label: 'Uppdatera' })
+  const refreshBtn = view.find({ type: 'IconButton', label: 'Refresh' })
   assert.ok(refreshBtn)
   await view.press(refreshBtn)
 
@@ -194,9 +194,9 @@ test('panel accepts lower sequence numbers after workerId changes (worker restar
 test('panel switches organization via workflows.selectOrg even with 0 open repos', async () => {
   const now = Date.now()
   const orgs = [
-    { id: 'open', label: 'Öppna repon i Orca', kind: 'open' as const },
-    { id: 'hakimsjo', label: 'hakimsjo (Personligt)', kind: 'personal' as const },
-    { id: 'systembydesign', label: 'Org: systembydesign', kind: 'organization' as const }
+    { id: 'open', label: 'Open repositories in Orca', kind: 'open' as const },
+    { id: 'octocat', label: 'octocat (Personal)', kind: 'personal' as const },
+    { id: 'acme', label: 'Org: acme', kind: 'organization' as const }
   ]
 
   const emptyOpenSnapshot = buildWorkflowSnapshot({
@@ -213,9 +213,9 @@ test('panel switches organization via workflows.selectOrg even with 0 open repos
   const orgSnapshot = buildWorkflowSnapshot({
     repoInputs: [
       {
-        projectId: 'gh:systembydesign/qvitta',
-        projectName: 'qvitta',
-        repoFullName: 'systembydesign/qvitta',
+        projectId: 'gh:acme/widget',
+        projectName: 'widget',
+        repoFullName: 'acme/widget',
         path: '',
         openBranches: [],
         isFocused: false,
@@ -236,7 +236,7 @@ test('panel switches organization via workflows.selectOrg even with 0 open repos
     ],
     focusedProjectId: null,
     focusedBranch: null,
-    selectedOrgId: 'systembydesign',
+    selectedOrgId: 'acme',
     availableOrgs: orgs,
     authStatus: 'ok',
     authError: null,
@@ -247,21 +247,21 @@ test('panel switches organization via workflows.selectOrg even with 0 open repos
     requests: {
       'workflows.get': () => ({ snapshot: emptyOpenSnapshot, refreshing: false }),
       'workflows.selectOrg': (input: { orgId: string }) => ({
-        snapshot: input.orgId === 'systembydesign' ? orgSnapshot : emptyOpenSnapshot,
+        snapshot: input.orgId === 'acme' ? orgSnapshot : emptyOpenSnapshot,
         refreshing: false
       })
     }
   })
 
   const view = await mount(panel, { host })
-  assert.ok(view.find({ text: '0 öppna repon i Orca' }))
+  assert.ok(view.find({ text: '0 open repositories in Orca' }))
 
-  const orgSelect = view.find({ type: 'Select', label: 'Organisation' })
+  const orgSelect = view.find({ type: 'Select', label: 'Organization' })
   assert.ok(orgSelect)
-  await view.select(orgSelect, 'systembydesign')
+  await view.select(orgSelect, 'acme')
 
   assert.ok(view.find({ text: 'CI #10' }))
-  assert.ok(view.find({ text: '1 repon i systembydesign' }))
+  assert.ok(view.find({ text: '1 repository in acme' }))
 
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
@@ -292,7 +292,7 @@ test('panel shows runner names and picks up a newly assigned runner on the next 
         return {
           jobs: [
             sampleJob(1, 'in_progress', longName),
-            sampleJob(2, assigned ? 'in_progress' : 'queued', assigned ? 'mac-mini-2' : ''),
+            sampleJob(2, assigned ? 'in_progress' : 'queued', assigned ? 'build-runner-2' : ''),
             sampleJob(3, 'completed', '', 'skipped'),
             sampleJob(4, 'in_progress', lateRunner)
           ]
@@ -302,32 +302,49 @@ test('panel shows runner names and picks up a newly assigned runner on the next 
   })
 
   const view = await mount(panel, { host })
-  await view.press({ type: 'Button', text: 'Visa jobb' })
+  await view.press({ type: 'Button', text: 'Show jobs' })
 
   assert.ok(view.find({ text: `Runner: ${longName}` }))
-  assert.ok(view.find({ text: 'Väntar på runner' }))
-  assert.ok(view.find({ text: 'Ingen runner tilldelad' }))
+  assert.ok(view.find({ text: 'Waiting for a runner' }))
+  assert.ok(view.find({ text: 'No runner assigned' }))
   // A running job without a name says so instead of dropping the line.
-  assert.ok(view.find({ text: 'Ingen runner ännu' }))
+  assert.ok(view.find({ text: 'No runner yet' }))
 
   assigned = true
-  await view.press({ type: 'IconButton', label: 'Uppdatera' })
+  await view.press({ type: 'IconButton', label: 'Refresh' })
 
-  assert.ok(view.find({ text: 'Runner: mac-mini-2' }))
-  assert.equal(view.find({ text: 'Väntar på runner' }), null)
+  assert.ok(view.find({ text: 'Runner: build-runner-2' }))
+  assert.equal(view.find({ text: 'Waiting for a runner' }), null)
   assert.equal(jobRequests, 2)
 
   // Job 4 still lacks a name, so the next update asks again.
-  await view.press({ type: 'IconButton', label: 'Uppdatera' })
+  await view.press({ type: 'IconButton', label: 'Refresh' })
   assert.equal(jobRequests, 3)
 
   // Every job has a runner or is done: further updates cost no more job requests.
-  lateRunner = 'mac-mini-3'
-  await view.press({ type: 'IconButton', label: 'Uppdatera' })
-  await view.press({ type: 'IconButton', label: 'Uppdatera' })
+  lateRunner = 'build-runner-3'
+  await view.press({ type: 'IconButton', label: 'Refresh' })
+  await view.press({ type: 'IconButton', label: 'Refresh' })
   assert.equal(jobRequests, 4)
 
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
+test('panel shows only the reason when nothing could be read', async () => {
+  const snapshot = buildWorkflowSnapshot({
+    repoInputs: [],
+    focusedProjectId: null,
+    focusedBranch: null,
+    authStatus: 'missing_gh',
+    authError: 'GitHub CLI (gh) was not found.'
+  })
+  const host = mockHost({ requests: { 'workflows.get': () => ({ snapshot, refreshing: false }) } })
+
+  const view = await mount(panel, { host })
+  assert.ok(view.find({ label: 'GitHub CLI not found' }))
+  assert.equal(view.find({ type: 'Tabs' }), null)
+  assert.deepEqual(view.errors, [])
   await view.unmount()
 })

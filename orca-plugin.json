@@ -3,7 +3,13 @@
   "id": "github-workflows",
   "name": "GitHub Workflows",
   "version": "0.1.0",
-  "description": "Visar aktiva och misslyckade GitHub Actions-workflows för öppna repon i Orca.",
+  "description": "Shows active and failed GitHub Actions workflows for your repositories, and can re-run failed jobs or cancel runs, using the GitHub CLI.",
+  "author": {
+    "name": "Hakim Sjöström",
+    "url": "https://github.com/hakimsjo"
+  },
+  "repository": "https://github.com/hakimsjo/orca-github-workflows",
+  "license": "MIT",
   "icon": "assets/icon.png",
   "engines": {
     "orca": ">=1.4.259"
@@ -27,7 +33,7 @@
         "text": "Workflows",
         "icon": "layers",
         "tone": "neutral",
-        "tooltip": "GitHub Actions-workflows för öppna repon"
+        "tooltip": "GitHub Actions workflows for your repositories"
       }
     ],
     "events": [
@@ -44,8 +50,8 @@
     "settings": [
       {
         "key": "pollIntervalSeconds",
-        "title": "Uppdateringsintervall (sekunder)",
-        "description": "Hur ofta workflows hämtas när inga körningar är aktiva. När något körs pollas var 30:e sekund.",
+        "title": "Refresh interval (seconds)",
+        "description": "How often workflows are fetched when nothing is running. While a run is active or queued, they are fetched every 30 seconds.",
         "type": "integer",
         "default": 120,
         "minimum": 30,
@@ -53,8 +59,8 @@
       },
       {
         "key": "runsPerRepo",
-        "title": "Körningar per repo",
-        "description": "Antal senaste workflow-körningar som hämtas per öppet repo.",
+        "title": "Runs per repository",
+        "description": "Number of recent workflow runs fetched per repository.",
         "type": "integer",
         "default": 10,
         "minimum": 3,
@@ -62,8 +68,8 @@
       },
       {
         "key": "includeHiddenProjects",
-        "title": "Inkludera dolda projekt",
-        "description": "Visa även Git-repon som är markerade som dolda i Orcas sidofält.",
+        "title": "Include hidden projects",
+        "description": "Also show Git repositories that are hidden in Orca's sidebar.",
         "type": "boolean",
         "default": false
       }

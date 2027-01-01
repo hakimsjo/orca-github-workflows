@@ -7,29 +7,29 @@ const now = Date.now()
 const activeAndFailedSnapshot = buildWorkflowSnapshot({
   repoInputs: [
     {
-      projectId: 'proj-qvitta',
-      projectName: 'qvitta',
-      repoFullName: 'systembydesign/qvitta',
-      path: '/repos/qvitta',
-      openBranches: ['main', 'feat/checkout'],
+      projectId: 'proj-widget',
+      projectName: 'widget',
+      repoFullName: 'acme/widget',
+      path: '/repos/widget',
+      openBranches: ['main', 'feat/payment'],
       isFocused: true,
       error: null,
       rawRuns: [
         {
           id: 101,
           name: 'CI',
-          display_title: 'feat(checkout): add invoice preview',
+          display_title: 'feat(payment): add receipt preview',
           run_number: 660,
           run_attempt: 1,
           status: 'in_progress',
           conclusion: null,
-          head_branch: 'feat/checkout',
+          head_branch: 'feat/payment',
           event: 'pull_request',
-          html_url: 'https://github.com/systembydesign/qvitta/actions/runs/101',
+          html_url: 'https://github.com/acme/widget/actions/runs/101',
           created_at: new Date(now - 90_000).toISOString(),
           updated_at: new Date(now - 10_000).toISOString(),
           run_started_at: new Date(now - 85_000).toISOString(),
-          actor: { login: 'hakimsjo' }
+          actor: { login: 'octocat' }
         },
         {
           id: 100,
@@ -41,19 +41,19 @@ const activeAndFailedSnapshot = buildWorkflowSnapshot({
           conclusion: 'failure',
           head_branch: 'main',
           event: 'push',
-          html_url: 'https://github.com/systembydesign/qvitta/actions/runs/100',
+          html_url: 'https://github.com/acme/widget/actions/runs/100',
           created_at: new Date(now - 600_000).toISOString(),
           updated_at: new Date(now - 420_000).toISOString(),
           run_started_at: new Date(now - 595_000).toISOString(),
-          actor: { login: 'hakimsjo' }
+          actor: { login: 'octocat' }
         }
       ]
     },
     {
-      projectId: 'proj-akers',
-      projectName: 'akers',
-      repoFullName: 'systembydesign/akers',
-      path: '/repos/akers',
+      projectId: 'proj-api',
+      projectName: 'api-server',
+      repoFullName: 'acme/api-server',
+      path: '/repos/api-server',
       openBranches: ['main'],
       isFocused: false,
       error: null,
@@ -68,17 +68,17 @@ const activeAndFailedSnapshot = buildWorkflowSnapshot({
           conclusion: 'success',
           head_branch: 'main',
           event: 'push',
-          html_url: 'https://github.com/systembydesign/akers/actions/runs/201',
+          html_url: 'https://github.com/acme/api-server/actions/runs/201',
           created_at: new Date(now - 3_600_000).toISOString(),
           updated_at: new Date(now - 3_400_000).toISOString(),
           run_started_at: new Date(now - 3_590_000).toISOString(),
-          actor: { login: 'hakimsjo' }
+          actor: { login: 'octocat' }
         }
       ]
     }
   ],
-  focusedProjectId: 'proj-qvitta',
-  focusedBranch: 'feat/checkout',
+  focusedProjectId: 'proj-widget',
+  focusedBranch: 'feat/payment',
   authStatus: 'ok',
   authError: null,
   fetchedAt: now
@@ -87,10 +87,10 @@ const activeAndFailedSnapshot = buildWorkflowSnapshot({
 const allGreenSnapshot = buildWorkflowSnapshot({
   repoInputs: [
     {
-      projectId: 'proj-akers',
-      projectName: 'akers',
-      repoFullName: 'systembydesign/akers',
-      path: '/repos/akers',
+      projectId: 'proj-api',
+      projectName: 'api-server',
+      repoFullName: 'acme/api-server',
+      path: '/repos/api-server',
       openBranches: ['main'],
       isFocused: true,
       error: null,
@@ -105,16 +105,16 @@ const allGreenSnapshot = buildWorkflowSnapshot({
           conclusion: 'success',
           head_branch: 'main',
           event: 'push',
-          html_url: 'https://github.com/systembydesign/akers/actions/runs/301',
+          html_url: 'https://github.com/acme/api-server/actions/runs/301',
           created_at: new Date(now - 900_000).toISOString(),
           updated_at: new Date(now - 720_000).toISOString(),
           run_started_at: new Date(now - 890_000).toISOString(),
-          actor: { login: 'hakimsjo' }
+          actor: { login: 'octocat' }
         }
       ]
     }
   ],
-  focusedProjectId: 'proj-akers',
+  focusedProjectId: 'proj-api',
   focusedBranch: 'main',
   authStatus: 'ok',
   authError: null,

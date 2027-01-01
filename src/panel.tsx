@@ -63,7 +63,7 @@ function setRefreshingSafe(next: boolean): void {
       refreshSafetyTimer = null
       if (read(refreshingAtom)) {
         set(refreshingAtom, false)
-        set(actionErrorAtom, 'Uppdateringen tog för lång tid. Försök igen.')
+        set(actionErrorAtom, 'The update took too long. Try again.')
       }
     }, 32_000)
     refreshSafetyTimer.unref?.()
@@ -100,6 +100,26 @@ function applySnapshotResponse(res: SnapshotResponse): void {
   }
 }
 
+function countRepos(count: number, prefix = ''): string {
+  return `${count} ${prefix}${count === 1 ? 'repository' : 'repositories'}`
+}
+
+function NoRepos({ snapshot }: { snapshot: WorkflowSnapshot }) {
+  return snapshot.selectedOrgId === 'open' ? (
+    <EmptyState
+      icon="folder"
+      title="No open GitHub repositories"
+      description="Add or show a Git project with a GitHub remote in Orca to see its workflows here."
+    />
+  ) : (
+    <EmptyState
+      icon="folder"
+      title="No repositories"
+      description={`${snapshot.selectedOrgId} has no repositories that your gh account can see.`}
+    />
+  )
+}
+
 function statusTone(category: WorkflowStatusCategory): Tone {
   switch (category) {
     case 'running':
@@ -119,30 +139,30 @@ function statusTone(category: WorkflowStatusCategory): Tone {
 function statusLabel(category: WorkflowStatusCategory, conclusion?: string | null): string {
   switch (category) {
     case 'running':
-      return 'Pågående'
+      return 'Running'
     case 'queued':
-      return 'Köad'
+      return 'Queued'
     case 'failed':
-      if (conclusion === 'timed_out') return 'Tidsgräns'
-      if (conclusion === 'startup_failure') return 'Startfel'
-      if (conclusion === 'action_required') return 'Åtgärd krävs'
-      return 'Misslyckad'
+      if (conclusion === 'timed_out') return 'Timed out'
+      if (conclusion === 'startup_failure') return 'Startup failure'
+      if (conclusion === 'action_required') return 'Action required'
+      return 'Failed'
     case 'success':
-      return 'Lyckad'
+      return 'Succeeded'
     case 'cancelled':
-      if (conclusion === 'skipped') return 'Överhoppad'
-      return 'Avbruten'
+      if (conclusion === 'skipped') return 'Skipped'
+      return 'Cancelled'
     case 'other':
-      return 'Okänd'
+      return 'Unknown'
   }
 }
 
 // Always returns a line, so a running job with no name is visibly different from a panel without this code.
 function runnerLabel(job: WorkflowJob): string {
   if (job.runnerName) return `Runner: ${job.runnerName}`
-  if (job.status === 'completed') return 'Ingen runner tilldelad'
-  if (job.status === 'queued') return 'Väntar på runner'
-  return 'Ingen runner ännu'
+  if (job.status === 'completed') return 'No runner assigned'
+  if (job.status === 'queued') return 'Waiting for a runner'
+  return 'No runner yet'
 }
 
 // Jobs are only fetched on expand, so refetch the open run on new data while a job still lacks a runner.
@@ -178,7 +198,7 @@ async function handleRefresh(): Promise<void> {
     const res = await plugin.request('workflows.refresh', { orgId }, { timeoutMs: 35_000 })
     applySnapshotResponse(res)
   } catch (err) {
-    set(actionErrorAtom, err instanceof Error ? err.message : 'Kunde inte uppdatera workflows.')
+    set(actionErrorAtom, err instanceof Error ? err.message : 'Could not update workflows.')
   } finally {
     if (read(refreshingAtom)) {
       setRefreshingSafe(false)
@@ -196,7 +216,7 @@ async function handleSelectOrg(orgId: string): Promise<void> {
     applySnapshotResponse(res)
   } catch (err) {
     setRefreshingSafe(false)
-    set(actionErrorAtom, err instanceof Error ? err.message : 'Kunde inte byta organisation.')
+    set(actionErrorAtom, err instanceof Error ? err.message : 'Could not switch organization.')
   }
 }
 
@@ -232,7 +252,7 @@ async function handleToggleJobs(run: WorkflowRun): Promise<void> {
   } catch (err) {
     set(jobsErrorByRunAtom, {
       ...read(jobsErrorByRunAtom),
-      [run.id]: err instanceof Error ? err.message : 'Kunde inte hämta jobb.'
+      [run.id]: err instanceof Error ? err.message : 'Could not fetch jobs.'
     })
   } finally {
     if (read(jobsLoadingRunIdAtom) === run.id) {
@@ -251,10 +271,10 @@ async function handleRerun(run: WorkflowRun, failedOnly: boolean): Promise<void>
       { timeoutMs: 20_000 }
     )
     if (!res.ok) {
-      set(actionErrorAtom, res.error ?? 'Kunde inte starta om workflow.')
+      set(actionErrorAtom, res.error ?? 'Could not re-run the workflow.')
     }
   } catch (err) {
-    set(actionErrorAtom, err instanceof Error ? err.message : 'Kunde inte starta om workflow.')
+    set(actionErrorAtom, err instanceof Error ? err.message : 'Could not re-run the workflow.')
   } finally {
     set(actionBusyRunIdAtom, null)
   }
@@ -270,10 +290,10 @@ async function handleCancel(run: WorkflowRun): Promise<void> {
       { timeoutMs: 20_000 }
     )
     if (!res.ok) {
-      set(actionErrorAtom, res.error ?? 'Kunde inte avbryta workflow.')
+      set(actionErrorAtom, res.error ?? 'Could not cancel the workflow.')
     }
   } catch (err) {
-    set(actionErrorAtom, err instanceof Error ? err.message : 'Kunde inte avbryta workflow.')
+    set(actionErrorAtom, err instanceof Error ? err.message : 'Could not cancel the workflow.')
   } finally {
     set(actionBusyRunIdAtom, null)
   }
@@ -309,7 +329,7 @@ export function setup(ctx: PanelContext): () => void {
     })
     .catch((err) => {
       setRefreshingSafe(false)
-      set(actionErrorAtom, err instanceof Error ? err.message : 'Kunde inte kontakta bakgrundsprocessen.')
+      set(actionErrorAtom, err instanceof Error ? err.message : 'Could not reach the background process.')
     })
 
   return () => {
@@ -343,14 +363,14 @@ function HeaderBar({ snapshot, refreshing }: { snapshot: WorkflowSnapshot | null
       <Stack gap="none">
         <Row gap="xs" align="center" wrap>
           <Heading level={2}>GitHub Workflows</Heading>
-          {runningTotal > 0 ? <Badge tone="accent">{`${runningTotal} aktiva`}</Badge> : null}
+          {runningTotal > 0 ? <Badge tone="accent">{`${runningTotal} active`}</Badge> : null}
           {failedTotal > 0 ? (
             <Box direction="row" align="center" gap="xs" border paddingX="sm" height={20} radius="full" shrink={false}>
               <Text size="xs" tone="danger">
                 ●
               </Text>
               <Text size="xs" weight="medium">
-                {`${failedTotal} fel`}
+                {`${failedTotal} failed`}
               </Text>
             </Box>
           ) : null}
@@ -358,17 +378,17 @@ function HeaderBar({ snapshot, refreshing }: { snapshot: WorkflowSnapshot | null
         <Text muted size="xs">
           {snapshot
             ? snapshot.selectedOrgId === 'open'
-              ? `${snapshot.counts.repos} öppna repon i Orca`
-              : `${snapshot.counts.repos} repon i ${snapshot.selectedOrgId}`
-            : 'Läser repon...'}
+              ? `${countRepos(snapshot.counts.repos, 'open ')} in Orca`
+              : `${countRepos(snapshot.counts.repos)} in ${snapshot.selectedOrgId}`
+            : 'Reading repositories...'}
         </Text>
       </Stack>
       <Row gap="xs" align="center">
-        {refreshing ? <Spinner label="Uppdaterar workflows..." labelHidden /> : null}
+        {refreshing ? <Spinner label="Updating workflows..." labelHidden /> : null}
         <IconButton
           icon="refresh"
-          label="Uppdatera"
-          tooltip="Hämta senaste workflow-körningar"
+          label="Refresh"
+          tooltip="Fetch the latest workflow runs"
           variant="ghost"
           size="sm"
           disabled={refreshing}
@@ -386,14 +406,18 @@ function OrgSelector({
   orgs: WorkflowOrgOption[]
   selectedOrgId: string
 }) {
-  if (orgs.length <= 1) return null
+  if (orgs.length <= 1 && selectedOrgId === 'open') return null
 
   return (
     <Select
-      label="Organisation"
+      label="Organization"
       labelHidden
       value={selectedOrgId}
-      options={orgs.map((org) => ({ value: org.id, label: org.label }))}
+      options={[
+        ...orgs.map((org) => ({ value: org.id, label: org.label })),
+        // A stored choice that is no longer listed still needs a label.
+        ...(orgs.some((org) => org.id === selectedOrgId) ? [] : [{ value: selectedOrgId, label: selectedOrgId }])
+      ]}
       onChange={handleSelectOrg}
     />
   )
@@ -407,7 +431,7 @@ function SummaryStrip({ snapshot }: { snapshot: WorkflowSnapshot }) {
     <Grid columns={3} gap="xs">
       <Box border background="card" padding="sm" radius="md" gap="none">
         <Text size="xs" muted>
-          Aktiva
+          Active
         </Text>
         <Text size="md" weight="semibold" tone={activeCount > 0 ? 'accent' : 'neutral'}>
           {String(activeCount)}
@@ -416,7 +440,7 @@ function SummaryStrip({ snapshot }: { snapshot: WorkflowSnapshot }) {
 
       <Box border background="card" padding="sm" radius="md" gap="none">
         <Text size="xs" muted>
-          Misslyckade
+          Failed
         </Text>
         <Text size="md" weight="semibold" tone={currentFailing > 0 ? 'danger' : 'neutral'}>
           {String(currentFailing)}
@@ -425,7 +449,7 @@ function SummaryStrip({ snapshot }: { snapshot: WorkflowSnapshot }) {
 
       <Box border background="card" padding="sm" radius="md" gap="none">
         <Text size="xs" muted>
-          Repon
+          Repos
         </Text>
         <Text size="md" weight="semibold">
           {String(repos)}
@@ -443,9 +467,9 @@ function JobBreakdown({ run }: { run: WorkflowRun }) {
   if (loadingId === run.id && !jobs) {
     return (
       <Row gap="xs" align="center">
-        <Spinner label="Hämtar jobb..." labelHidden />
+        <Spinner label="Fetching jobs..." labelHidden />
         <Text size="xs" muted>
-          Hämtar jobb...
+          Fetching jobs...
         </Text>
       </Row>
     )
@@ -462,7 +486,7 @@ function JobBreakdown({ run }: { run: WorkflowRun }) {
   if (!jobs || jobs.length === 0) {
     return (
       <Text size="xs" muted>
-        Inga jobb rapporterade ännu.
+        No jobs reported yet.
       </Text>
     )
   }
@@ -485,7 +509,7 @@ function JobBreakdown({ run }: { run: WorkflowRun }) {
             </Text>
             {highlightSteps.map((step) => (
               <Text key={`${job.id}-${step.number}`} size="xs" tone={statusTone(step.category)} truncate>
-                {`• Steg ${step.number}: ${step.name}`}
+                {`• Step ${step.number}: ${step.name}`}
               </Text>
             ))}
           </Stack>
@@ -516,7 +540,7 @@ function RunCard({ run }: { run: WorkflowRun }) {
         <Text size="xs" weight="medium" truncate>
           {run.runNumber > 0 ? `${run.name} #${run.runNumber}` : run.name}
         </Text>
-        {run.matchesOpenBranch ? <Badge tone="accent">Öppen branch</Badge> : null}
+        {run.matchesOpenBranch ? <Badge tone="accent">Open branch</Badge> : null}
       </Row>
 
       <Text size="xs" muted truncate>
@@ -530,7 +554,7 @@ function RunCard({ run }: { run: WorkflowRun }) {
           icon={expanded ? 'collapse' : 'expand'}
           onPress={() => handleToggleJobs(run)}
         >
-          {expanded ? 'Dölj jobb' : 'Visa jobb'}
+          {expanded ? 'Hide jobs' : 'Show jobs'}
         </Button>
 
         <Row gap="xs" align="center">
@@ -540,8 +564,8 @@ function RunCard({ run }: { run: WorkflowRun }) {
               variant="ghost"
               tone="warning"
               icon="stop"
-              label="Avbryt körning"
-              tooltip="Avbryt workflow-körning"
+              label="Cancel run"
+              tooltip="Cancel this workflow run"
               disabled={busy}
               onPress={() => handleCancel(run)}
             />
@@ -552,8 +576,8 @@ function RunCard({ run }: { run: WorkflowRun }) {
               variant="ghost"
               tone="accent"
               icon="refresh"
-              label="Kör om misslyckade jobb"
-              tooltip="Kör om misslyckade jobb"
+              label="Re-run failed jobs"
+              tooltip="Re-run failed jobs"
               disabled={busy}
               onPress={() => handleRerun(run, true)}
             />
@@ -562,8 +586,8 @@ function RunCard({ run }: { run: WorkflowRun }) {
             size="xs"
             variant="ghost"
             icon="open-external"
-            label="Öppna på GitHub"
-            tooltip="Öppna körningen på GitHub"
+            label="Open on GitHub"
+            tooltip="Open the run on GitHub"
             onPress={() => shell.openExternal(run.htmlUrl)}
           />
         </Row>
@@ -576,13 +600,7 @@ function RunCard({ run }: { run: WorkflowRun }) {
 
 function ActiveRunsTab({ snapshot }: { snapshot: WorkflowSnapshot }) {
   if (snapshot.counts.repos === 0) {
-    return (
-      <EmptyState
-        icon="folder"
-        title="Inga öppna GitHub-repon"
-        description="Lägg till eller visa ett Git-repo med en GitHub-remote i Orca så visas dess workflows här."
-      />
-    )
+    return <NoRepos snapshot={snapshot} />
   }
 
   const activeRuns = snapshot.runs
@@ -591,9 +609,9 @@ function ActiveRunsTab({ snapshot }: { snapshot: WorkflowSnapshot }) {
 
   if (activeRuns.length === 0) {
     return (
-      <Callout tone="neutral" icon="check" title="Inga aktiva workflows">
+      <Callout tone="neutral" icon="check" title="No active workflows">
         <Text size="xs" muted>
-          {`Inga workflows körs eller väntar i kö just nu bland ${snapshot.counts.repos} öppna repon.`}
+          {`Nothing is running or queued in ${countRepos(snapshot.counts.repos)}.`}
         </Text>
       </Callout>
     )
@@ -610,13 +628,7 @@ function ActiveRunsTab({ snapshot }: { snapshot: WorkflowSnapshot }) {
 
 function FailedRunsTab({ snapshot }: { snapshot: WorkflowSnapshot }) {
   if (snapshot.counts.repos === 0) {
-    return (
-      <EmptyState
-        icon="folder"
-        title="Inga öppna GitHub-repon"
-        description="Lägg till eller visa ett Git-repo med en GitHub-remote i Orca så visas dess workflows här."
-      />
-    )
+    return <NoRepos snapshot={snapshot} />
   }
 
   const failedRuns = snapshot.runs
@@ -625,9 +637,9 @@ function FailedRunsTab({ snapshot }: { snapshot: WorkflowSnapshot }) {
 
   if (failedRuns.length === 0) {
     return (
-      <Callout tone="success" icon="check" title="Inga misslyckade workflows">
+      <Callout tone="success" icon="check" title="No failed workflows">
         <Text size="xs" muted>
-          {`Alla senaste körningar i ${snapshot.counts.repos} öppna repon är utan fel.`}
+          {`No current failures in ${countRepos(snapshot.counts.repos)}.`}
         </Text>
       </Callout>
     )
@@ -649,16 +661,16 @@ function AllRunsTab({ snapshot }: { snapshot: WorkflowSnapshot }) {
   const onlyOpenBranches = read(onlyOpenBranchesAtom)
 
   const repoOptions = [
-    { value: 'all', label: 'Alla repon' },
+    { value: 'all', label: 'All repositories' },
     ...snapshot.repos.map((r) => ({ value: r.repoFullName, label: r.projectName }))
   ]
 
   const statusOptions = [
-    { value: 'all', label: 'Alla statusar' },
-    { value: 'active', label: 'Pågående / köade' },
-    { value: 'failed', label: 'Misslyckade' },
-    { value: 'success', label: 'Lyckade' },
-    { value: 'cancelled', label: 'Avbrutna' }
+    { value: 'all', label: 'All statuses' },
+    { value: 'active', label: 'Running / queued' },
+    { value: 'failed', label: 'Failed' },
+    { value: 'success', label: 'Succeeded' },
+    { value: 'cancelled', label: 'Cancelled' }
   ]
 
   const filtered = snapshot.runs
@@ -677,14 +689,14 @@ function AllRunsTab({ snapshot }: { snapshot: WorkflowSnapshot }) {
     <Stack gap="sm">
       <Grid columns={2} gap="xs">
         <Select
-          label="Filtrera på repo"
+          label="Filter by repository"
           labelHidden
           value={selectedRepo}
           options={repoOptions}
           onChange={(val) => set(selectedRepoAtom, val)}
         />
         <Select
-          label="Filtrera på status"
+          label="Filter by status"
           labelHidden
           value={statusFilter}
           options={statusOptions}
@@ -693,7 +705,7 @@ function AllRunsTab({ snapshot }: { snapshot: WorkflowSnapshot }) {
       </Grid>
 
       <Switch
-        label="Endast öppna branches i Orca"
+        label="Only branches open in Orca"
         checked={onlyOpenBranches}
         onChange={(checked) => set(onlyOpenBranchesAtom, checked)}
       />
@@ -701,8 +713,8 @@ function AllRunsTab({ snapshot }: { snapshot: WorkflowSnapshot }) {
       {filtered.length === 0 ? (
         <EmptyState
           icon="filter"
-          title="Inga matchande körningar"
-          description="Prova att ändra repo- eller statusfiltret."
+          title="No matching runs"
+          description="Try another repository or status filter."
         />
       ) : (
         <Stack gap="xs">
@@ -725,18 +737,18 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
           <Text size="sm" weight="semibold" truncate>
             {repo.projectName}
           </Text>
-          {repo.isFocused ? <Badge tone="accent">Fokuserat</Badge> : null}
+          {repo.isFocused ? <Badge tone="accent">Focused</Badge> : null}
         </Row>
         {latest ? (
           <StatusBadge category={latest.category} conclusion={latest.conclusion} />
         ) : (
-          <Badge tone="neutral">Inga körningar</Badge>
+          <Badge tone="neutral">No runs</Badge>
         )}
       </Row>
 
       <Text size="xs" muted truncate>
         {repo.openBranches.length > 0
-          ? `${repo.repoFullName} · Öppna: ${repo.openBranches.join(', ')}`
+          ? `${repo.repoFullName} · Open: ${repo.openBranches.join(', ')}`
           : repo.repoFullName}
       </Text>
 
@@ -748,14 +760,14 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
 
       <Row justify="between" align="center" gap="xs">
         <Button size="xs" variant="ghost" icon="filter" onPress={() => handleFilterByRepo(repo.repoFullName)}>
-          Visa körningar
+          Show runs
         </Button>
         <IconButton
           size="xs"
           variant="ghost"
           icon="open-external"
-          label="Öppna Actions på GitHub"
-          tooltip="Öppna GitHub Actions för detta repo"
+          label="Open Actions on GitHub"
+          tooltip="Open GitHub Actions for this repository"
           onPress={() => shell.openExternal(`https://github.com/${repo.repoFullName}/actions`)}
         />
       </Row>
@@ -766,11 +778,7 @@ function RepoCard({ repo }: { repo: RepoSummary }) {
 function ReposTab({ snapshot }: { snapshot: WorkflowSnapshot }) {
   if (snapshot.repos.length === 0) {
     return (
-      <EmptyState
-        icon="folder"
-        title="Inga öppna GitHub-repon hittades"
-        description="Lägg till ett Git-projekt med GitHub-remote i Orca."
-      />
+      <NoRepos snapshot={snapshot} />
     )
   }
 
@@ -790,6 +798,10 @@ export default function Panel() {
   const actionError = read(actionErrorAtom)
   const selectedOrgId = snapshot?.selectedOrgId ?? read(selectedOrgAtom)
   const availableOrgs = snapshot?.availableOrgs ?? []
+  // Nothing could be read: show the reason only, never "nothing is running".
+  const unread = Boolean(
+    snapshot && snapshot.runs.length === 0 && (snapshot.authStatus !== 'ok' || (actionError && snapshot.counts.repos === 0))
+  )
 
   return (
     <Stack gap="md">
@@ -797,12 +809,12 @@ export default function Panel() {
       <OrgSelector orgs={availableOrgs} selectedOrgId={selectedOrgId} />
 
       {actionError ? (
-        <Callout tone="warning" icon="warning" title="Kunde inte hämta alla uppgifter">
+        <Callout tone="warning" icon="warning" title="Could not fetch everything">
           <Stack gap="sm">
             <Text size="xs">{actionError}</Text>
             <Row gap="xs">
               <Button size="xs" variant="ghost" icon="refresh" onPress={handleRefresh} disabled={refreshing}>
-                Försök igen
+                Try again
               </Button>
             </Row>
           </Stack>
@@ -813,19 +825,19 @@ export default function Panel() {
         <Box border background="card" padding="lg" radius="lg" align="center" gap="sm">
           {refreshing ? (
             <>
-              <Spinner label="Hämtar GitHub Workflows..." />
+              <Spinner label="Loading GitHub Workflows..." />
               <Text muted size="xs">
-                Läser öppna repon och workflow-körningar...
+                Reading repositories and workflow runs...
               </Text>
             </>
           ) : (
             <EmptyState
               icon="layers"
-              title="Inga workflows hämtade än"
-              description="Klicka på Hämta nu för att läsa aktiva och misslyckade workflows för dina öppna repon."
+              title="No workflows fetched yet"
+              description="Select Fetch now to read active and failed workflows for your open repositories."
             >
               <Button icon="refresh" onPress={handleRefresh}>
-                Hämta nu
+                Fetch now
               </Button>
             </EmptyState>
           )}
@@ -833,48 +845,54 @@ export default function Panel() {
       ) : (
         <>
           {snapshot.authStatus !== 'ok' ? (
-            <Callout tone="warning" icon="warning" title="GitHub CLI behöver loggas in">
+            <Callout
+              tone="warning"
+              icon="warning"
+              title={snapshot.authStatus === 'missing_gh' ? 'GitHub CLI not found' : 'GitHub CLI is not signed in'}
+            >
               <Stack gap="sm">
-                <Text size="xs">{snapshot.authError ?? 'Kör "gh auth login" i en terminal.'}</Text>
+                <Text size="xs">{snapshot.authError ?? 'Run "gh auth login" in a terminal.'}</Text>
                 <Row gap="xs">
                   <Button size="xs" variant="ghost" icon="refresh" onPress={handleRefresh} disabled={refreshing}>
-                    Försök igen
+                    Try again
                   </Button>
                 </Row>
               </Stack>
             </Callout>
           ) : null}
 
-          <SummaryStrip snapshot={snapshot} />
+          {unread ? null : <SummaryStrip snapshot={snapshot} />}
 
-          <Tabs
-            label="Workflow-vyer"
-            value={activeTab}
-            onChange={(val) =>
-              set(activeTabAtom, val === 'failed' || val === 'all' || val === 'repos' ? val : 'active')
-            }
-          >
-            <Tab value="active" label="Aktiva" icon="layers">
-              <ActiveRunsTab snapshot={snapshot} />
-            </Tab>
-            <Tab value="failed" label="Fel" icon="warning">
-              <FailedRunsTab snapshot={snapshot} />
-            </Tab>
-            <Tab value="all" label="Alla" icon="branch">
-              <AllRunsTab snapshot={snapshot} />
-            </Tab>
-            <Tab value="repos" label="Repon" icon="folder">
-              <ReposTab snapshot={snapshot} />
-            </Tab>
-          </Tabs>
+          {unread ? null : (
+            <Tabs
+              label="Workflow views"
+              value={activeTab}
+              onChange={(val) =>
+                set(activeTabAtom, val === 'failed' || val === 'all' || val === 'repos' ? val : 'active')
+              }
+            >
+              <Tab value="active" label="Active" icon="layers">
+                <ActiveRunsTab snapshot={snapshot} />
+              </Tab>
+              <Tab value="failed" label="Failed" icon="warning">
+                <FailedRunsTab snapshot={snapshot} />
+              </Tab>
+              <Tab value="all" label="All" icon="branch">
+                <AllRunsTab snapshot={snapshot} />
+              </Tab>
+              <Tab value="repos" label="Repos" icon="folder">
+                <ReposTab snapshot={snapshot} />
+              </Tab>
+            </Tabs>
+          )}
 
           <Separator />
           <Row justify="between" align="center">
             <Text muted size="xs">
-              Uppdaterad <RelativeTime at={snapshot.fetchedAt} format="short" muted />
+              Updated <RelativeTime at={snapshot.fetchedAt} format="short" muted />
             </Text>
             <Text muted size="xs">
-              {snapshot.counts.running + snapshot.counts.queued > 0 ? 'Pollar var 30:e sek' : 'Bakgrundspolling aktiv'}
+              {snapshot.counts.running + snapshot.counts.queued > 0 ? 'Polling every 30 s' : 'Background polling on'}
             </Text>
           </Row>
         </>

@@ -102,7 +102,7 @@ export interface SnapshotResponse {
 declare module 'orca' {
   interface PluginRequests {
     'workflows.get': { output: SnapshotResponse }
-    'workflows.refresh': { input?: { orgId?: string }; output: SnapshotResponse }
+    'workflows.refresh': { input: { orgId?: string } | undefined; output: SnapshotResponse }
     'workflows.selectOrg': { input: { orgId: string }; output: SnapshotResponse }
     'workflows.jobs': {
       input: { repoFullName: string; runId: number }

@@ -1,91 +1,106 @@
 <p align="center">
-  <img src="assets/icon.png" alt="GitHub Workflows Orca Plugin Icon" width="96" height="96" />
+  <img src="assets/icon.png" alt="Plugin icon" width="96" height="96" />
 </p>
 
-# GitHub Workflows — Orca Plugin
+# GitHub Workflows — Orca plugin
 
-An [Orca](https://orca.stably.ai) sidebar plugin and status bar indicator that monitors **GitHub Actions workflows** across all open Git repositories in Orca — making it easy to spot running, queued, and failed workflows at a glance.
+An [Orca](https://orca.dev) sidebar panel and status bar item for **GitHub Actions workflows**: what is running, what is queued and what is failing across your repositories.
 
-## Features
+This is a community plugin. It is not made or endorsed by GitHub or Orca.
 
-- **Dedicated Tabs**:
-  - **Aktiva**: Shows only currently running (`Pågående`) and queued (`Köad`) workflows across your open Orca repositories.
-  - **Fel**: Surfaces currently failing workflows (`Misslyckad`, `Tidsgräns`, `Startfel`, `Åtgärd krävs`) whose latest run for that workflow & branch has not succeeded yet.
-  - **Alla**: Browse recent runs across all open repositories with filters for repository, status, and open Orca worktree branches.
-  - **Repon**: Overview per open repository showing its focused state, open branches in Orca, latest workflow status, and quick link to GitHub Actions.
-- **Status Bar Indicator**: Displays a calm, neutral **`Workflows`** item in Orca's bottom status bar; hover over it for a live breakdown of active, queued, failed, and monitored repositories.
-- **Smart Background Polling**: Polls every **15 seconds** while any workflow is running or queued, and relaxes to your configured interval (default **60 seconds**) when idle.
-- **Inline Job & Step Inspection**: Expand any run (`Visa jobb`) to inspect individual jobs, see which runner each one is on, and highlight running or failed steps without leaving Orca.
-- **Quick Actions**: Re-run failed jobs, cancel in-progress runs, or open any workflow run directly on GitHub.
+> **It can change things on GitHub.** The panel has buttons that **re-run failed jobs** and **cancel running workflows**. They act at once, without a confirmation step, with the permissions of your `gh` account.
+
+## What it shows
+
+- **Active:** running and queued runs.
+- **Failed:** failures where the latest run of that workflow and branch has not succeeded since.
+- **All:** recent runs, filtered by repository, status or branches open in Orca.
+- **Repos:** one card per repository with its latest run.
+- **Jobs:** expand a run to see its jobs, the runner each job is on, and running or failed steps.
+- A **Workflows** item in the status bar. Hover it for counts and the names of active and failing repositories.
+
+The repository list is either the GitHub repositories open in Orca (default), or the most recently pushed repositories (up to 10) of your personal account or of one of your organizations.
 
 ## Requirements
 
-- [GitHub CLI (`gh`)](https://cli.github.com/) installed and authenticated:
+- Orca 1.4.259 or later, desktop app, with plugins turned on (Settings → Plugins).
+- `git`, and [GitHub CLI (`gh`)](https://cli.github.com/) installed and signed in:
 
 ```bash
 gh auth login
 ```
 
-## Installation
+- Projects stored on this computer, with a `github.com` remote. Projects on remote hosts are skipped.
+- Re-running and cancelling need write access to the repository.
 
-Install directly from GitHub using the Orca CLI:
+The plugin looks for `gh` and `git` in the usual install folders on macOS, Linux and Windows, then on `PATH`. `GH_PATH` and `GIT_PATH` override this. It has been used on macOS only; Linux and Windows have not been tested on a real machine.
+
+## Installation
 
 ```bash
 orca plugin install hakimsjo/orca-github-workflows
 ```
 
-Because this plugin runs a `trusted-worker` to discover open Orca projects, query `gh`, and cache snapshots in `orca.storage`, Orca will print an approval fingerprint (`ap1-...`) on the first run. Re-run with `--approve <fingerprint>` to enable it:
+The plugin runs code, so Orca first lists the access it asks for and prints an approval fingerprint. If you accept, run:
 
 ```bash
 orca plugin install hakimsjo/orca-github-workflows --approve <fingerprint>
-```
-
-Open the panel in Orca's right sidebar:
-
-```bash
 orca plugin open hakimsjo.github-workflows --panel workflows
 ```
 
+On Linux the command is `orca-ide`.
+
 ## Settings
 
-Configurable under **Settings → Plugins → GitHub Workflows** in Orca:
+Under **Settings → Plugins → GitHub Workflows**:
 
-| Setting | Default | Description |
-| --- | --- | --- |
-| `pollIntervalSeconds` | `60` | Background poll interval in seconds when idle (15–600). Drops to 15s while runs are active. |
-| `runsPerRepo` | `10` | Number of recent workflow runs fetched per open repository (3–25). |
-| `includeHiddenProjects` | `false` | Whether to include Git repositories marked as hidden in Orca's sidebar. |
+| Setting | Default | Range | Description |
+| --- | --- | --- | --- |
+| `pollIntervalSeconds` | `120` | 30–600 | Seconds between fetches when nothing is running. While a run is active or queued it is 30. |
+| `runsPerRepo` | `10` | 3–25 | Recent runs fetched per repository. |
+| `includeHiddenProjects` | `false` | | Include projects hidden in Orca's sidebar. |
 
-## How It Works
+Every fetch is one API call per repository, plus a few for your account and organizations, and counts against your GitHub rate limit. When GitHub rate limits you, the plugin pauses and shows when it will try again.
 
-1. The worker queries Orca's host API (`project.list`, `workspace.list`, and `workspace.readContext`) to discover open Git repositories and currently checked-out worktree branches.
-2. Each repository's GitHub `owner/repo` slug is resolved from its Git remotes (`git remote -v`).
-3. Workflow runs are fetched concurrently via `gh api repos/{owner}/{repo}/actions/runs` and cached in `orca.storage` so the panel opens instantaneously.
-4. Workspace events (`workspace.created`, `workspace.removed`, `workspace.changed`) keep open branches and newly added worktrees in sync.
+## Access and data
 
-## Development & Testing
+**Access Orca asks you to approve:**
+
+- `trusted-worker`: a Node.js process running with your user account's access to your machine.
+- `workspace:read`: your projects and workspaces, and notifications when they change.
+- `storage:own` and `settings:own`: the plugin's own storage and settings.
+
+**What it reads:**
+
+- Project and workspace names, paths and branches from Orca.
+- Git remotes of your projects (`git remote -v`).
+- Through `gh`: your account name, your organizations, their recently pushed repositories, workflow runs, jobs, steps and runner names.
+
+**What it changes:** only when you press the button, it runs `gh run rerun` (failed jobs) or `gh run cancel`.
+
+**What it stores:** the latest results and your selected organization, in the plugin's own storage on your machine. These results include repository names, branches and run titles.
+
+It has no analytics. It does not read or store your GitHub token; `gh` handles sign-in.
+
+## Development
 
 ```bash
-# Validate manifest, capabilities, and host API usage
 orca plugin validate .
-
-# Run unit tests (GitHub parser, worker, and panel)
 orca plugin test .
-
-# Render and verify panel check scenarios
 orca plugin check .
-
-# Load locally in development mode
 orca plugin dev load .
+
+# Type check (orca plugin dev load writes the Orca types to .orca/)
+npm install --no-save typescript@5 @types/node@22
+npx tsc -p .
 ```
 
-## Project Structure
+- `orca-plugin.json` — manifest
+- `src/worker.ts` — finds repositories, runs `gh`, updates the status bar, handles actions
+- `src/github.ts` — parsing and snapshot helpers
+- `src/panel.tsx` — panel UI
+- `src/protocol.ts` — contract between panel and worker
 
-- `orca-plugin.json` — Plugin manifest (sidebar panel, status bar item, events, settings, and capabilities).
-- `assets/icon.png` — Plugin icon.
-- `src/protocol.ts` — Typed request and event contract between panel and worker.
-- `src/github.ts` — Pure helpers for Git remote parsing, status classification, and snapshot aggregation.
-- `src/worker.ts` — Node.js worker discovering open repos, polling `gh`, updating the status bar, and handling actions.
-- `src/panel.tsx` — Declarative Orca components UI.
-- `src/panel.check.ts` — Check scenarios rendered by `orca plugin check`.
-- `src/worker.test.ts` & `src/panel.test.tsx` — Unit tests using `orca/testing`.
+## License
+
+[MIT](LICENSE) © 2026 Hakim Sjöström

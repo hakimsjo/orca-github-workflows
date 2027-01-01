@@ -12,10 +12,10 @@ import * as main from './worker'
 import { classifyGhError, computeRateLimitPauseUntil, parseRetryAt, setExecForTests, splitIncludeOutput } from './worker'
 
 test('parseGitHubRemote handles HTTPS, SSH and .github repo names', () => {
-  assert.equal(parseGitHubRemote('https://github.com/systembydesign/qvitta.git'), 'systembydesign/qvitta')
-  assert.equal(parseGitHubRemote('git@github.com:systembydesign/qvitta.git'), 'systembydesign/qvitta')
-  assert.equal(parseGitHubRemote('ssh://git@github.com/hakimsjo/orca-github-workflows'), 'hakimsjo/orca-github-workflows')
-  assert.equal(parseGitHubRemote('https://github.com/systembydesign/.github.git'), 'systembydesign/.github')
+  assert.equal(parseGitHubRemote('https://github.com/acme/widget.git'), 'acme/widget')
+  assert.equal(parseGitHubRemote('git@github.com:acme/widget.git'), 'acme/widget')
+  assert.equal(parseGitHubRemote('ssh://git@github.com/octocat/example-app'), 'octocat/example-app')
+  assert.equal(parseGitHubRemote('https://github.com/acme/.github.git'), 'acme/.github')
   assert.equal(parseGitHubRemote('https://gitlab.com/org/repo.git'), null)
 })
 
@@ -45,9 +45,9 @@ test('buildWorkflowSnapshot marks latest failure vs superseded failure', () => {
     repoInputs: [
       {
         projectId: 'p1',
-        projectName: 'qvitta',
-        repoFullName: 'systembydesign/qvitta',
-        path: '/repos/qvitta',
+        projectName: 'widget',
+        repoFullName: 'acme/widget',
+        path: '/repos/widget',
         openBranches: ['main'],
         isFocused: true,
         error: null,
@@ -199,13 +199,13 @@ test('worker returns structured errors on invalid repo/runId for jobs, rerun and
 
   const worker = await mountWorker(main, { host })
   const jobsRes = await worker.request('workflows.jobs', { repoFullName: 'invalid repo', runId: 1 })
-  assert.deepEqual(jobsRes, { jobs: [], error: 'Ogiltigt repo eller runId.' })
+  assert.deepEqual(jobsRes, { jobs: [], error: 'Invalid repository or run ID.' })
 
   const rerunRes = await worker.request('workflows.rerun', { repoFullName: 'invalid', runId: 1 })
-  assert.deepEqual(rerunRes, { ok: false, error: 'Ogiltigt repo eller runId.' })
+  assert.deepEqual(rerunRes, { ok: false, error: 'Invalid repository or run ID.' })
 
   const cancelRes = await worker.request('workflows.cancel', { repoFullName: 'owner/repo', runId: -5 })
-  assert.deepEqual(cancelRes, { ok: false, error: 'Ogiltigt repo eller runId.' })
+  assert.deepEqual(cancelRes, { ok: false, error: 'Invalid repository or run ID.' })
 
   await worker.deactivate()
 })
@@ -216,9 +216,9 @@ test('worker keeps status bar neutral with label Workflows and summary tooltip',
     repoInputs: [
       {
         projectId: 'p1',
-        projectName: 'qvitta-homepage',
-        repoFullName: 'systembydesign/qvitta-homepage',
-        path: '/repos/qvitta-homepage',
+        projectName: 'widget-site',
+        repoFullName: 'acme/widget-site',
+        path: '/repos/widget-site',
         openBranches: ['main'],
         isFocused: true,
         error: null,
@@ -262,8 +262,8 @@ test('worker keeps status bar neutral with label Workflows and summary tooltip',
   const lastCall = statusCalls[statusCalls.length - 1]
   assert.equal(lastCall.text, 'Workflows')
   assert.equal(lastCall.tone, 'neutral')
-  assert.match(lastCall.tooltip ?? '', /Misslyckade: 1/)
-  assert.match(lastCall.tooltip ?? '', /qvitta-homepage/)
+  assert.match(lastCall.tooltip ?? '', /Failed: 1/)
+  assert.match(lastCall.tooltip ?? '', /widget-site/)
 
   await worker.deactivate()
 })
@@ -286,7 +286,7 @@ test('classifyGhError recognizes primary, secondary, 429 and abuse rate limits',
     assert.equal(classifyGhError(ghFailure(stderr)).kind, 'rate_limited', stderr)
   }
   assert.equal(classifyGhError(ghFailure('gh: Bad credentials (HTTP 401)')).kind, 'unauthenticated')
-  assert.equal(classifyGhError(ghFailure('gh: Not Found (HTTP 404)')).kind, 'other')
+  assert.equal(classifyGhError(ghFailure('gh: Not Found (HTTP 404)')).kind, 'no_access')
   assert.equal(classifyGhError({ code: 'ENOENT' }).kind, 'missing_gh')
 })
 
@@ -390,7 +390,7 @@ test('rate limit pauses polling, keeps the last good snapshot and blocks all Git
     const first = await worker.request('workflows.refresh')
     const callsAfterFirst = ghCalls.length
     assert.ok(callsAfterFirst >= 1)
-    assert.match(first.error ?? '', /GitHub begränsar anrop, försöker igen kl\. \d\d:\d\d/)
+    assert.match(first.error ?? '', /GitHub is rate limiting requests\. Retrying at \d{1,2}:\d\d/)
     assert.equal(first.snapshot?.runs.length, 3, 'last good snapshot is kept')
     assert.equal(first.snapshot?.repos[0].error, null, 'no red per-repo error')
     const stored = host.data().storage['workflows:snapshot'] as { runs: unknown[] }
@@ -399,20 +399,20 @@ test('rate limit pauses polling, keeps the last good snapshot and blocks all Git
     // Everything that would call GitHub is suppressed during the pause.
     const again = await worker.request('workflows.refresh')
     assert.equal(again.snapshot?.runs.length, 3)
-    assert.match(again.error ?? '', /GitHub begränsar anrop/)
+    assert.match(again.error ?? '', /GitHub is rate limiting/)
     const get = await worker.request('workflows.get')
-    assert.match(get.error ?? '', /GitHub begränsar anrop/)
+    assert.match(get.error ?? '', /GitHub is rate limiting/)
     await worker.emit('workspace.created', { workspaceId: 'w2', kind: 'worktree', path: '/', branch: 'feat' })
     await worker.emit('workspace.removed', { workspaceId: 'w2', kind: 'worktree', path: '/' })
 
     const jobs = await worker.request('workflows.jobs', { repoFullName: 'org/app', runId: 1 })
-    assert.match(jobs.error ?? '', /GitHub begränsar anrop/)
+    assert.match(jobs.error ?? '', /GitHub is rate limiting/)
     const rerun = await worker.request('workflows.rerun', { repoFullName: 'org/app', runId: 1, failedOnly: false })
     assert.equal(rerun.ok, false)
-    assert.match(rerun.error ?? '', /GitHub begränsar anrop/)
+    assert.match(rerun.error ?? '', /GitHub is rate limiting/)
     const cancel = await worker.request('workflows.cancel', { repoFullName: 'org/app', runId: 1 })
     assert.equal(cancel.ok, false)
-    assert.match(cancel.error ?? '', /GitHub begränsar anrop/)
+    assert.match(cancel.error ?? '', /GitHub is rate limiting/)
 
     await wait(800)
     assert.equal(ghCalls.length, callsAfterFirst, 'no gh calls while paused')
@@ -428,7 +428,7 @@ test('a rate limit hit by rerun also pauses refreshes', async () => {
   try {
     const rerun = await worker.request('workflows.rerun', { repoFullName: 'org/app', runId: 1, failedOnly: true })
     assert.equal(rerun.ok, false)
-    assert.match(rerun.error ?? '', /GitHub begränsar anrop/)
+    assert.match(rerun.error ?? '', /GitHub is rate limiting/)
     const refreshed = await worker.request('workflows.refresh')
     assert.equal(ghCalls.length, 1, 'refresh did not call gh')
     assert.equal(refreshed.snapshot?.runs.length, 2)
@@ -466,8 +466,51 @@ test('event-triggered refreshes are throttled to one per 10 s', async () => {
 
 test('classifyGhError detects GitHub API rate limit errors', () => {
   const res = main.classifyGhError({
-    stderr: 'gh: API rate limit exceeded for user ID 8287550 (HTTP 403)'
+    stderr: 'gh: API rate limit exceeded for user ID 1234567 (HTTP 403)'
   })
   assert.equal(res.kind, 'rate_limited')
-  assert.match(res.message, /API-kvoten/)
+  assert.match(res.message, /rate limiting/)
+})
+
+test('resolveBinary finds gh in the usual folders on macOS, Linux and Windows', () => {
+  const only = (path: string) => (candidate: string) => candidate === path
+  for (const [platform, path] of [
+    ['darwin', '/opt/homebrew/bin/gh'],
+    ['linux', '/usr/bin/gh'],
+    ['win32', 'C:\\Program Files\\GitHub CLI\\gh.exe']
+  ]) {
+    assert.equal(main.resolveBinary('gh', {}, platform, '/home/octocat', only(path)), path)
+  }
+  assert.equal(main.resolveBinary('gh', { GH_PATH: '/x/gh' }, 'linux', '/home/octocat', only('/x/gh')), '/x/gh')
+  assert.equal(main.resolveBinary('gh', {}, 'win32', 'C:\\Users\\octocat', () => false), 'gh')
+})
+
+test('a repository name in the command does not decide the kind of error', () => {
+  const err = {
+    message: 'Command failed: gh api -i repos/acme/authentication-rate-limit/actions/runs',
+    stderr: 'gh: Resource not accessible (HTTP 403)\n'
+  }
+  assert.equal(main.classifyGhError(err).kind, 'no_access')
+})
+
+test('an organization that cannot be read keeps the organization list', async () => {
+  setExecForTests(async (_file, args) => {
+    const endpoint = args[2] ?? ''
+    if (endpoint === 'user') return { stdout: '{"login":"octocat"}', stderr: '' }
+    if (endpoint.startsWith('user/orgs')) return { stdout: '[{"login":"acme"}]', stderr: '' }
+    if (endpoint.startsWith('orgs/')) throw ghFailure('gh: Not Found (HTTP 404)')
+    return { stdout: '', stderr: '' }
+  })
+  const worker = await mountWorker(main, { host: mockHost({}) })
+  try {
+    const res = await worker.request('workflows.refresh', { orgId: 'gone' })
+    assert.match(res.error ?? '', /No access/)
+    assert.deepEqual(
+      res.snapshot?.availableOrgs.map((org) => org.id),
+      ['open', 'octocat', 'acme']
+    )
+  } finally {
+    await worker.deactivate()
+    setExecForTests(null)
+  }
 })
