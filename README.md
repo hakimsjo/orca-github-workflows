@@ -8,6 +8,8 @@ An [Orca](https://orca.dev) sidebar panel and status bar item for **GitHub Actio
 
 This is a community plugin. It is not made or endorsed by GitHub or Orca.
 
+![The Failed tab, showing a failed run with its jobs and runners](assets/screenshot-failed.png)
+
 > **It can change things on GitHub.** The panel has buttons that **re-run failed jobs** and **cancel running workflows**. They act at once, without a confirmation step, with the permissions of your `gh` account.
 
 ## What it shows

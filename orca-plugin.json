@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "github-workflows",
   "name": "GitHub Workflows",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shows active and failed GitHub Actions workflows for your repositories, and can re-run failed jobs or cancel runs, using the GitHub CLI.",
   "author": {
     "name": "Hakim Sjöström",
@@ -11,6 +11,23 @@
   "repository": "https://github.com/hakimsjo/orca-github-workflows",
   "license": "MIT",
   "icon": "assets/icon.png",
+  "screenshots": [
+    {
+      "path": "assets/screenshot-failed.png",
+      "alt": "Failed tab with two failed runs; one is expanded to show its jobs, their runners and the failed step.",
+      "caption": "Failed runs with jobs and runner names"
+    },
+    {
+      "path": "assets/screenshot-active.png",
+      "alt": "Active tab with a running run, expanded to show its jobs and runners, and a queued run.",
+      "caption": "Running and queued runs"
+    },
+    {
+      "path": "assets/screenshot-all.png",
+      "alt": "All tab with filters for repository, status and open branches above a list of recent runs.",
+      "caption": "Recent runs with filters"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.259"
   },
